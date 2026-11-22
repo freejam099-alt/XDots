@@ -34,6 +34,11 @@ class _StreamingTextState extends State<StreamingText> {
     super.initState();
     _shown = widget.streaming ? 0 : widget.text.length;
     if (widget.streaming) _startReveal();
+    if (widget.streaming) _startCursor();
+  }
+
+  void _startCursor() {
+    _cursorTimer?.cancel();
     _cursorTimer = Timer.periodic(const Duration(milliseconds: 530), (_) {
       if (!mounted) return;
       setState(() => _cursorOn = !_cursorOn);
@@ -45,25 +50,34 @@ class _StreamingTextState extends State<StreamingText> {
     super.didUpdateWidget(oldWidget);
     if (!widget.streaming) {
       _timer?.cancel();
+      _cursorTimer?.cancel();
+      _cursorTimer = null;
       if (_shown != widget.text.length) {
         setState(() => _shown = widget.text.length);
       }
     } else if (widget.text.length > _shown && _timer == null) {
       _startReveal();
+      if (_cursorTimer == null) _startCursor();
     }
   }
 
   void _startReveal() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(milliseconds: 18), (_) {
+    _timer = Timer.periodic(const Duration(milliseconds: 16), (_) {
       if (!mounted) return;
       if (_shown >= widget.text.length) {
         _timer?.cancel();
         _timer = null;
         return;
       }
+      final int backlog = widget.text.length - _shown;
+      if (backlog > 200) {
+        setState(() => _shown = widget.text.length);
+        return;
+      }
+      final int step = (backlog ~/ 8).clamp(2, 32).toInt();
       setState(
-          () => _shown = (_shown + 2).clamp(0, widget.text.length).toInt());
+          () => _shown = (_shown + step).clamp(0, widget.text.length).toInt());
     });
   }
 

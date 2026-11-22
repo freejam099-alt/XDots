@@ -131,6 +131,15 @@ class _MarkdownBubbleState extends State<MarkdownBubble> {
   Widget build(BuildContext context) {
     final AppColors c = AppColors.of(context);
 
+    // Streaming + teks panjang: Text polos dulu, markdown penuh dirender
+    // sekali saat selesai. Teks pendek tetap live MarkdownBody di bawah.
+    if (widget.streaming && widget.text.length > 1500) {
+      return Text(
+        widget.text,
+        style: _body(c).copyWith(fontSize: 15, height: 1.55),
+      );
+    }
+
     // Jalur cepat: prosa tanpa konstruksi markdown -> Text biasa,
     // jangan panggil parser flutter_markdown sama sekali.
     if (!_needsMarkdown(widget.text)) {

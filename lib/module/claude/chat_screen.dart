@@ -262,7 +262,7 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
     _scrollToBottom();
   }
 
-  /// Token digabung (45 ms di awal, 100 ms setelah teks panjang): hanya bubble
+  /// Token digabung (33 ms tetap): hanya bubble
   /// streaming yang rebuild. Teks sudah dibersihkan sekali di sini supaya
   /// stripToolMarkers tidak dipanggil dua kali tiap flush.
   void _appendToken(String token) {
@@ -270,9 +270,7 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
     _lastFailureActivity = null;
     _streamBuf += token;
     if (!_streaming) setState(() => _streaming = true);
-    final Duration gap = _streamBuf.length > 600
-        ? const Duration(milliseconds: 100)
-        : const Duration(milliseconds: 45);
+    final Duration gap = const Duration(milliseconds: 33);
     _flushTimer ??= Timer(gap, () {
       _flushTimer = null;
       if (!mounted) return;
