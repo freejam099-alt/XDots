@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_highlighter/flutter_highlighter.dart';
 import 'package:flutter_highlighter/themes/atom-one-dark.dart';
@@ -39,9 +40,88 @@ bool _needsMarkdown(String s) {
   return s.startsWith('- ');
 }
 
+bool _isListLine(String t) {
+  if (t.length < 2) return false;
+  final int c0 = t.codeUnitAt(0);
+  if ((c0 == 0x2D || c0 == 0x2A || c0 == 0x2B) && t.codeUnitAt(1) == 0x20) {
+    return true;
+  }
+  int i = 0;
+  while (i < t.length && i < 4) {
+    final int d = t.codeUnitAt(i);
+    if (d < 0x30 || d > 0x39) break;
+    i++;
+  }
+  if (i == 0 || i + 1 >= t.length) return false;
+  final int m = t.codeUnitAt(i);
+  return (m == 0x2E || m == 0x29) && t.codeUnitAt(i + 1) == 0x20;
+}
+
+/// Pecah teks markdown menjadi blok (dipisah baris kosong) tanpa memotong
+/// blok kode berpagar maupun daftar yang memakai baris kosong. Blok yang
+/// sudah selesai tidak berubah saat teks bertambah, sehingga hasil render
+/// per blok bisa di-cache dan hanya blok paling akhir yang di-parse ulang.
+@visibleForTesting
+List<String> splitMarkdownBlocks(String text) {
+  if (text.isEmpty) return const <String>[];
+  final List<String> out = <String>[];
+  final int n = text.length;
+  int i = 0;
+  int start = -1;
+  int breakAt = -1;
+  bool inFence = false;
+  String fence = '';
+  bool blockIsList = false;
+  while (i < n) {
+    final int eol = text.indexOf('\n', i);
+    final int lineEnd = eol < 0 ? n : eol;
+    final int next = eol < 0 ? n : eol + 1;
+    final String line = text.substring(i, lineEnd);
+    final String t = line.trimLeft();
+    final bool blank = t.trimRight().isEmpty;
+    if (!inFence && blank) {
+      if (start >= 0 && breakAt < 0) breakAt = i;
+    } else {
+      if (start < 0) {
+        start = i;
+        blockIsList = _isListLine(t);
+      } else if (breakAt >= 0) {
+        final bool keep = blockIsList &&
+            (_isListLine(t) || line.startsWith('  ') || line.startsWith('\t'));
+        if (keep) {
+          breakAt = -1;
+        } else {
+          out.add(text.substring(start, breakAt));
+          start = i;
+          breakAt = -1;
+          blockIsList = _isListLine(t);
+        }
+      }
+      if (inFence) {
+        if (t.startsWith(fence)) inFence = false;
+      } else if (t.startsWith('```') || t.startsWith('~~~')) {
+        inFence = true;
+        fence = t.substring(0, 3);
+      }
+    }
+    i = next;
+  }
+  if (start >= 0) {
+    out.add(text.substring(start, breakAt >= 0 ? breakAt : n));
+  }
+  return out;
+}
+
+class _Rendered {
+  final String text;
+  final Widget widget;
+  const _Rendered(this.text, this.widget);
+}
+
 /// Renderer markdown gaya Le Chat (mesin flutter_markdown).
-/// Dioptimalkan untuk streaming: style sheet di-cache, prosa polos pakai Text,
-/// dan syntax highlighting ditunda sampai teks selesai.
+/// Dioptimalkan untuk streaming: teks dipecah per blok, blok yang sudah
+/// selesai di-cache (tidak di-parse ulang), prosa polos pakai Text, dan
+/// syntax highlighting ditunda sampai teks selesai.
 class MarkdownBubble extends StatefulWidget {
   final String text;
 
@@ -62,13 +142,17 @@ class _MarkdownBubbleState extends State<MarkdownBubble> {
   MarkdownStyleSheet? _sheet;
   Brightness? _sheetBrightness;
   Color? _sheetAccent;
+  final List<_Rendered> _cache = <_Rendered>[];
+  bool _cacheStreaming = false;
 
   MarkdownStyleSheet _styleSheet(AppColors c) {
-    final bool same =
-        _sheet != null && _sheetBrightness == c.brightness && _sheetAccent == c.accent;
+    final bool same = _sheet != null &&
+        _sheetBrightness == c.brightness &&
+        _sheetAccent == c.accent;
     if (same) return _sheet!;
     _sheetBrightness = c.brightness;
     _sheetAccent = c.accent;
+    _cache.clear();
 
     // Tipografi gaya Le Chat: rapi, jarak lega, heading tebal, kode oranye.
     final TextStyle body = _body(c).copyWith(fontSize: 15, height: 1.55);
@@ -127,36 +211,28 @@ class _MarkdownBubbleState extends State<MarkdownBubble> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final AppColors c = AppColors.of(context);
-
-    // Streaming + teks panjang: Text polos dulu, markdown penuh dirender
-    // sekali saat selesai. Teks pendek tetap live MarkdownBody di bawah.
-    if (widget.streaming && widget.text.length > 1500) {
-      return Text(
-        widget.text,
-        style: _body(c).copyWith(fontSize: 15, height: 1.55),
-      );
-    }
-
+  Widget _renderBlock(String block, AppColors c, MarkdownStyleSheet sheet) {
     // Jalur cepat: prosa tanpa konstruksi markdown -> Text biasa,
-    // jangan panggil parser flutter_markdown sama sekali.
-    if (!_needsMarkdown(widget.text)) {
-      return Text(
-        widget.text,
-        style: _body(c).copyWith(fontSize: 15, height: 1.55),
+    // parser flutter_markdown tidak dipanggil sama sekali.
+    if (!_needsMarkdown(block)) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(
+          block.trimRight(),
+          style: _body(c).copyWith(fontSize: 15, height: 1.55),
+        ),
       );
     }
-
     return MarkdownBody(
-      data: widget.text,
+      data: block,
       selectable: false,
-      styleSheet: _styleSheet(c),
+      styleSheet: sheet,
       builders: {'code': _MuseCodeBuilder(streaming: widget.streaming)},
       onTapLink: (text, href, title) {
         if (href == null) return;
-        launchUrl(Uri.parse(href), mode: LaunchMode.externalApplication);
+        final Uri? uri = Uri.tryParse(href);
+        if (uri == null) return;
+        launchUrl(uri, mode: LaunchMode.externalApplication);
       },
       imageBuilder: (uri, title, alt) {
         return Padding(
@@ -180,6 +256,44 @@ class _MarkdownBubbleState extends State<MarkdownBubble> {
           ),
         );
       },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors c = AppColors.of(context);
+    final MarkdownStyleSheet sheet = _styleSheet(c);
+    if (_cacheStreaming != widget.streaming) {
+      _cache.clear();
+      _cacheStreaming = widget.streaming;
+    }
+    final List<String> blocks = splitMarkdownBlocks(widget.text);
+    if (blocks.isEmpty) return const SizedBox.shrink();
+
+    final List<Widget> children = <Widget>[];
+    for (int i = 0; i < blocks.length; i++) {
+      final String b = blocks[i];
+      if (i < _cache.length && _cache[i].text == b) {
+        // Blok selesai: pakai widget yang sama, Flutter melewati rebuild-nya.
+        children.add(_cache[i].widget);
+        continue;
+      }
+      final Widget w = _renderBlock(b, c, sheet);
+      if (i < _cache.length) {
+        _cache[i] = _Rendered(b, w);
+      } else {
+        _cache.add(_Rendered(b, w));
+      }
+      children.add(w);
+    }
+    if (_cache.length > blocks.length) {
+      _cache.removeRange(blocks.length, _cache.length);
+    }
+    if (children.length == 1) return children.first;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: children,
     );
   }
 }

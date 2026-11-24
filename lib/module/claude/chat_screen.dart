@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import 'package:chat_bot/utils/hive_box.dart';
 
@@ -24,7 +25,7 @@ import 'widgets/file_icon.dart';
 import 'widgets/floating_pill_navbar.dart';
 import 'widgets/gen_card.dart';
 import 'widgets/header_pill.dart';
-import 'widgets/markdown_bubble.dart';
+import 'widgets/streaming_markdown.dart';
 import 'widgets/message_actions.dart';
 import 'widgets/tool_card.dart';
 import 'widgets/vector_icons.dart';
@@ -188,13 +189,11 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
   // Status panggilan AI.
   final ValueNotifier<String> _streamNotifier = ValueNotifier<String>('');
   Timer? _flushTimer;
-  DateTime? _lastStreamScroll;
+  double _lastMaxExtent = 0;
   bool _hasShown = false;
   List<String> _pendingSources = <String>[];
   List<String> _pendingGallery = <String>[];
 
-  /// Galeri hasil pencarian gambar, tetap terlihat di paling atas area chat.
-  List<String> _topGalleryUrls = <String>[];
   double _inputH = 64;
   final GlobalKey _inputKey = GlobalKey();
   int _epoch = 0;
@@ -250,16 +249,38 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
 
   // -- API untuk controller ---------------------------------------------
 
-  void _insertMessage(ChatMsg message) {
+  void _insertMessage(ChatMsg message, {bool animate = true}) {
     if (!mounted) return;
     if (message.isUser) _lastFailureActivity = null;
     setState(() => _messages.add(message));
     _persistActiveSession();
     _listKey.currentState?.insertItem(
       _messages.length - 1,
-      duration: _kItemDuration,
+      duration: animate ? _kItemDuration : Duration.zero,
     );
-    _scrollToBottom();
+    if (animate) {
+      _scrollToBottom();
+    } else {
+      // Pesan hasil streaming menggantikan bubble streaming di tempat yang
+      // sama: tanpa animasi masuk (tidak berkedip) dan tanpa lompatan scroll.
+      _followStream();
+    }
+  }
+
+  /// Ikuti ujung bawah saat teks mengalir. Dipanggil dari StreamingMarkdown
+  /// tepat setelah frame yang menambah teks, jadi gerakannya serempak dengan
+  /// teks (bukan per 120 ms). Tidak melawan pengguna yang sedang menggulir
+  /// atau sudah menggulir ke atas.
+  void _followStream() {
+    if (!mounted || !_scrollController.hasClients) return;
+    final ScrollPosition p = _scrollController.position;
+    if (p.userScrollDirection != ScrollDirection.idle) return;
+    final bool stuck = p.pixels >= _lastMaxExtent - 48 ||
+        p.pixels >= p.maxScrollExtent - 220;
+    if (stuck && p.maxScrollExtent > p.pixels) {
+      _scrollController.jumpTo(p.maxScrollExtent);
+    }
+    _lastMaxExtent = p.maxScrollExtent;
   }
 
   /// Token digabung (33 ms tetap): hanya bubble
@@ -278,12 +299,6 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
       _streamNotifier.value = cleaned;
       if (!_hasShown && cleaned.isNotEmpty) {
         setState(() => _hasShown = true);
-      }
-      final DateTime now = DateTime.now();
-      if (_lastStreamScroll == null ||
-          now.difference(_lastStreamScroll!).inMilliseconds >= 120) {
-        _lastStreamScroll = now;
-        _scrollToBottom(jump: true);
       }
     });
   }
@@ -317,7 +332,7 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
       _streaming = false;
       _deferredFinish = false;
       _hasShown = false;
-      _lastStreamScroll = null;
+      _lastMaxExtent = 0;
     });
     _streamNotifier.value = '';
     if (text.isNotEmpty) {
@@ -328,6 +343,7 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
             text: text,
             sources: src,
             gallery: gal),
+        animate: false,
       );
     }
   }
@@ -455,7 +471,6 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
       _hasShown = false;
       _pendingSources = <String>[];
       _pendingGallery = <String>[];
-      _topGalleryUrls = <String>[];
       _autoTitle = null;
       _titleRequested = false;
       _runModel = null;
@@ -906,19 +921,9 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
         final List<String> found = DotBrowser.lastShowImages
             ? List<String>.of(DotBrowser.lastImages)
             : <String>[];
-        _pendingGallery = found;
-        if (found.isNotEmpty) {
-          // Tampilkan langsung di paling atas, geser horizontal.
-          setState(() {
-            for (final String url in found) {
-              if (!_topGalleryUrls.contains(url)) _topGalleryUrls.add(url);
-            }
-            if (_topGalleryUrls.length > 20) {
-              _topGalleryUrls =
-                  _topGalleryUrls.sublist(_topGalleryUrls.length - 20);
-            }
-          });
-        }
+        // Galeri tampil langsung, di ATAS teks jawaban (lihat _tail dan
+        // _aiBubble), bukan menumpuk di bawah.
+        setState(() => _pendingGallery = found);
       }
     } catch (e) {
       if (!_activeRun(id)) return;
@@ -1051,15 +1056,6 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
                           Positioned.fill(
                             child: _buildList(keyboardOpen: kbOpen),
                           ),
-                          // Galeri hasil pencarian gambar: menempel di paling
-                          // atas area chat, bisa digeser horizontal.
-                          if (_topGalleryUrls.isNotEmpty && !kbOpen)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: 0,
-                              child: _topGalleryCard(),
-                            ),
                           if (!widget.hideInputBar)
                             Positioned(
                               left: 0,
@@ -1132,6 +1128,22 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
   }
 
   Widget _tail() {
+    final Widget body = _tailBody();
+    if (_pendingGallery.isEmpty || !(_aiBusy || _streaming)) return body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: ImageCarousel(urls: _pendingGallery),
+        ),
+        body,
+      ],
+    );
+  }
+
+  Widget _tailBody() {
     final List<int> group = _activeToolIndices;
     final bool holdStream = group.length > 1 &&
         group.any((i) => _messages[i].toolStatus == ToolStatus.running);
@@ -1243,49 +1255,6 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
     );
   }
 
-  /// Kartu galeri kecil di puncak area chat (_HASIL dari dot_search gambar).
-  Widget _topGalleryCard() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [c.shadowFloat],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.photo_library_outlined, size: 16, color: c.accent),
-              const SizedBox(width: 6),
-              Text(
-                'Galeri gambar (${_topGalleryUrls.length})',
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: c.textPrimary),
-              ),
-              const Spacer(),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _topGalleryUrls = <String>[]),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(Icons.close, size: 16, color: c.textMuted),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          ImageCarousel(urls: _topGalleryUrls),
-        ],
-      ),
-    );
-  }
-
   Widget _streamingBubble() {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -1299,14 +1268,11 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
                     AppDims.bubbleMaxWidthFactor,
               ),
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: ValueListenableBuilder<String>(
-                valueListenable: _streamNotifier,
-                builder: (context, v, _) => MarkdownBubble(
-                  // Teks sudah dibersihkan di _appendToken; streaming=true
-                  // menunda syntax highlighting yang berat sampai selesai.
-                  text: v,
-                  streaming: true,
-                ),
+              // Teks sudah dibersihkan di _appendToken. Reveal per frame +
+              // cache blok menjaga alirannya halus tanpa parse ulang penuh.
+              child: StreamingMarkdown(
+                source: _streamNotifier,
+                onFrame: _followStream,
               ),
             ),
           ),
@@ -1473,6 +1439,12 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                // Gambar hasil pencarian di paling atas jawaban.
+                if (m.gallery.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: ImageCarousel(urls: m.gallery),
+                  ),
                 // Bersihkan penanda tool yang mungkin tersimpan di riwayat lama.
                 CleverMessage(text: MuseAi.stripToolMarkers(m.text)),
                 if (m.text.startsWith('⚠️'))
@@ -1482,11 +1454,6 @@ class _ClaudeChatScreenState extends State<ClaudeChatScreen> {
                         kind: ActionIconKind.retry, size: 20, color: c.accent),
                     label: const Tooltip(
                         message: 'Ulangi jawaban AI', child: Text('Coba lagi')),
-                  ),
-                if (m.gallery.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: ImageCarousel(urls: m.gallery),
                   ),
                 if (m.sources.isNotEmpty)
                   Padding(

@@ -207,7 +207,10 @@ void main() {
     controller.toolCall('dot_search');
     controller.appendAiToken('Streaming langsung');
     await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump(const Duration(milliseconds: 200));
+    // Teks kini diungkap bertahap per frame; beri waktu sampai penuh.
+    for (int i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(find.textContaining('Streaming langsung'), findsOneWidget);
     controller.finishTool('dot_search');
     controller.finishAiMessage();
