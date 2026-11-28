@@ -67,6 +67,7 @@ dependencies:
 # win32 5.5 (transitif) memakai API Dart yang dihapus di 3.11.
 dependency_overrides:
   win32: 5.15.0
+  flutter_plugin_android_lifecycle: 2.0.35
 
 dev_dependencies:
   flutter_test:
