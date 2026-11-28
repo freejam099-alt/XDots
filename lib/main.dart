@@ -1,5 +1,6 @@
 import 'package:chat_bot/module/claude/app_theme.dart';
 import 'package:chat_bot/module/splash_page.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:chat_bot/module/startup_recovery.dart';
 import 'package:chat_bot/utils/hive_box.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -20,15 +21,28 @@ Future<void> main() async {
     runApp(StartupRecoveryApp(onRetry: main));
     return;
   }
+  // Menyiapkan shader sebelum frame pertama. Gagal prewarm tidak boleh
+  // menghalangi aplikasi berjalan (fallback kaca tetap tersedia).
+  try {
+    await LiquidGlassWidgets.initialize();
+  } catch (_) {}
   globalRef = ProviderContainer(
     observers: [
       ProviderLogger(),
     ],
   );
   runApp(
-    UncontrolledProviderScope(
-      container: globalRef!,
-      child: const MyApp(),
+    LiquidGlassWidgets.wrap(
+      adaptiveQuality: true,
+      theme: GlassThemeData.simple(
+        blur: 10,
+        thickness: 30,
+        quality: GlassQuality.standard,
+      ),
+      child: UncontrolledProviderScope(
+        container: globalRef!,
+        child: const MyApp(),
+      ),
     ),
   );
   if (Platform.isAndroid) {

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -491,23 +492,25 @@ class _ChatInputBarState extends State<ChatInputBar> {
       );
       return Center(
         heightFactor: 1,
-        child: AnimatedContainer(
-          key: const ValueKey('chat-input-surface'),
-          duration: AppDims.animMed,
-          curve: Curves.easeOutCubic,
-          width: barWidth,
+        child: ConstrainedBox(
           constraints: const BoxConstraints(
             minHeight: AppDims.inputMinHeight,
           ),
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(
-              multiLine ? AppDims.inputRadiusMulti : AppDims.inputRadiusSingle,
+          child: GlassContainer(
+            // Permukaan input kaca: tetap memakai key lama agar layout/test
+            // dan anchor popup tidak berubah.
+            key: const ValueKey('chat-input-surface'),
+            width: barWidth,
+            padding: const EdgeInsets.all(4),
+            shape: LiquidRoundedSuperellipse(
+              borderRadius:
+                  multiLine ? AppDims.inputRadiusMulti : AppDims.inputRadiusSingle,
             ),
-            boxShadow: [c.shadowFloat],
-          ),
-          child: AnimatedSize(
+            useOwnLayer: true,
+            quality: GlassQuality.standard,
+            settings: const LiquidGlassSettings(blur: 10, thickness: 30),
+            clipBehavior: Clip.antiAlias,
+            child: AnimatedSize(
             duration: AppDims.animMed,
             curve: Curves.easeOutCubic,
             alignment: Alignment.bottomCenter,
@@ -519,21 +522,18 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    GestureDetector(
+                    GlassIconButton(
                       key: _plusKey,
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _openAttachPopup,
-                      child: SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: Center(
-                          child: SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: widget.plusIcon,
-                          ),
-                        ),
+                      icon: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: widget.plusIcon,
                       ),
+                      iconSize: 24,
+                      size: 40,
+                      onPressed: _openAttachPopup,
+                      useOwnLayer: true,
+                      quality: GlassQuality.standard,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -598,34 +598,18 @@ class _ChatInputBarState extends State<ChatInputBar> {
                         );
                       },
                       child: (_hasContent && !_listening)
-                          ? GestureDetector(
+                          ? GlassIconButton(
                               key: const ValueKey('send'),
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
+                              size: 40,
+                              iconSize: 20,
+                              icon: AppIcons.send(size: 20, color: Colors.white),
+                              glowColor: c.accent,
+                              onPressed: () {
                                 final String v = widget.controller.text;
                                 _submitText(v);
                               },
-                              // Kotak 40x40 sama dengan mic -> tinggi
-                              // bar tidak berubah saat morph.
-                              child: SizedBox(
-                                width: 40,
-                                height: 40,
-                                child: Center(
-                                  child: Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                          colors: [c.accent, c.accentEnd]),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Center(
-                                      child: AppIcons.send(
-                                          size: 20, color: Colors.white),
-                                    ),
-                                  ),
-                                ),
-                              ),
+                              useOwnLayer: true,
+                              quality: GlassQuality.standard,
                             )
                           : _micButton(c),
                     ),
@@ -634,6 +618,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
               ],
             ),
           ),
+        ),
         ),
       );
     });

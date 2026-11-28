@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../app_theme.dart';
 import 'agent_avatar.dart';
@@ -36,14 +37,14 @@ class _MenuButtonState extends State<MenuButton> {
       child: AnimatedScale(
         scale: _scale,
         duration: AppDims.animFast,
-        child: Container(
+        child: GlassContainer(
           width: 52,
           height: 52,
-          decoration: BoxDecoration(
-            color: c.menuBg,
-            shape: BoxShape.circle,
-            boxShadow: [c.shadowMenu],
-          ),
+          shape: const LiquidRoundedSuperellipse(borderRadius: 26),
+          useOwnLayer: true,
+          settings: const LiquidGlassSettings(blur: 10, thickness: 26),
+          quality: GlassQuality.standard,
+          clipBehavior: Clip.antiAlias,
           child: Center(
             child: CustomPaint(
               size: const Size(24, 24),
@@ -282,14 +283,14 @@ class MuseHeader extends StatelessWidget {
             Positioned(
               right: 0,
               top: 0,
-              child: Container(
+              child: GlassContainer(
                 height: 52,
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(999),
-                  boxShadow: [c.shadowFloat],
-                ),
+                shape: const LiquidRoundedSuperellipse(borderRadius: 26),
+                useOwnLayer: true,
+                settings: const LiquidGlassSettings(blur: 10, thickness: 26),
+                quality: GlassQuality.standard,
+                clipBehavior: Clip.antiAlias,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

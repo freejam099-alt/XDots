@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../app_theme.dart';
 
@@ -39,17 +40,27 @@ class FloatingPillNavbar extends StatelessWidget {
             key: const ValueKey('floating-nav-surface'),
             width: pillWidth,
             height: AppDims.pillHeight,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: c.pillBg,
-                shape: const StadiumBorder(),
-                shadows: [c.shadowNav],
+            child: GlassContainer(
+              // Permukaan kaca menggantikan pill polos. Lapisan own-layer
+              // dipakai karena navbar adalah chrome mengambang, bukan kartu
+              // di dalam konten.
+              useOwnLayer: true,
+              quality: GlassQuality.premium,
+              settings: const LiquidGlassSettings(
+                blur: 12,
+                thickness: 28,
+                refractiveIndex: 1.5,
               ),
+              shape: LiquidRoundedSuperellipse(
+                borderRadius: AppDims.pillHeight / 2,
+              ),
+              clipBehavior: Clip.antiAlias,
               child: Stack(
                 children: [
                   AnimatedPositioned(
                     duration: AppDims.animNav,
-                    curve: Curves.easeOutCubic,
+                    // Overshoot ringan menyerupai jelly iOS saat pill berpindah.
+                    curve: Curves.easeOutBack,
                     left: currentIndex * slotWidth +
                         (slotWidth - indicatorWidth) / 2,
                     top: (AppDims.pillHeight - AppDims.indicatorDiameter) / 2,
