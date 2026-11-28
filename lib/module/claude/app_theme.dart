@@ -354,7 +354,7 @@ ThemeData withAuraPopupTheme(ThemeData theme, AppColors colors) {
   );
   final TextStyle popupText = TextStyle(color: colors.textPrimary);
   return theme.copyWith(
-    dialogTheme: DialogTheme(
+    dialogTheme: DialogThemeData(
       backgroundColor: colors.surface,
       surfaceTintColor: Colors.transparent,
       shape: shape,

@@ -282,7 +282,7 @@ class LightTheme extends BaseTheme {
           fontSize: 12,
         ),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: Colors.white,
         elevation: 0,
         margin: EdgeInsets.zero,
@@ -444,7 +444,7 @@ class DarkTheme extends BaseTheme {
           fontSize: 12,
         ),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: const Color(0xff191919),
         elevation: 0,
         margin: EdgeInsets.zero,
