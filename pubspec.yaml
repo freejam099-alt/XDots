@@ -74,7 +74,7 @@ dependency_overrides:
   gal: 3.0.1
   speech_to_text: 7.4.0
   connectivity_plus: 7.3.2
-  package_info_plus: 10.2.2
+  package_info_plus: 9.0.1
 
 dev_dependencies:
   flutter_test:
