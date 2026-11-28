@@ -34,11 +34,8 @@ Future<void> main() async {
   runApp(
     LiquidGlassWidgets.wrap(
       adaptiveQuality: true,
-      theme: GlassThemeData.simple(
-        blur: 10,
-        thickness: 30,
-        quality: GlassQuality.standard,
-      ),
+      brightnessResolver: Theme.maybeBrightnessOf,
+      theme: const GlassThemeData.ios26(),
       child: UncontrolledProviderScope(
         container: globalRef!,
         child: const MyApp(),

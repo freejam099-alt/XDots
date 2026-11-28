@@ -57,22 +57,13 @@ dependencies:
   animated_text_kit: ^4.2.2
   lottie: ^3.1.0
   flutter_native_splash: ^2.4.0
-  # Versi 0.18.2 adalah rilis terakhir yang deklarasi Flutter-nya >=3.10.
-  # 0.18.3+ butuh Flutter >=3.24 dan 1.x butuh >=3.41 (proyek ini 3.19.5).
-  liquid_glass_widgets: 0.18.2
+  liquid_glass_widgets: ^1.22.0
   screenshot: ^2.3.0
   icloud_storage: ^2.2.0
   synchronized: any
   flutter_highlighter: ^0.1.1
   speech_to_text: ^6.6.0
   file_picker: ^8.0.0
-# 0.18.2 meminta logging ^1.3 / meta ^1.17 yang butuh Dart >=3.4/3.5.
-# Flutter 3.19.5 memakai Dart 3.3, jadi kunci ke versi yang kompatibel.
-# Package hanya memakai Logger/Level dan anotasi standar, bukan API baru.
-dependency_overrides:
-  logging: 1.2.0
-  meta: 1.16.0
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
