@@ -38,18 +38,13 @@ class _HomePageState extends ConsumerState<HomePage>
   void didChangePlatformBrightness() {
     super.didChangePlatformBrightness();
 
-    var brightness = View.of(context).platformDispatcher.platformBrightness;
-
     if (SpUtil.getInt(spLightTheme, defValue: ThemeType.system.index) !=
         ThemeType.system.index) {
       return;
     }
 
-    if (brightness == Brightness.dark) {
-      ref.read(themeProvider.notifier).change(ThemeType.system.index);
-    } else {
-      ref.read(themeProvider.notifier).change(ThemeType.system.index);
-    }
+    // Mode sistem: hitung ulang state tema dari brightness terbaru.
+    ref.read(themeProvider.notifier).change(ThemeType.system.index);
   }
 
   @override

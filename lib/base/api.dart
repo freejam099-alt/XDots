@@ -40,14 +40,28 @@ class API extends APIImpl {
     APIType.zhipu.code: ZhiPuImpl(),
     APIType.deepSeek.code: ChatGPTImpl(),
     APIType.kimi.code: ChatGPTImpl(),
+    // Penyedia berikut memakai endpoint kompatibel ChatGPT.
+    APIType.qianwen.code: ChatGPTImpl(),
+    APIType.zeroOne.code: ChatGPTImpl(),
+    APIType.miniMax.code: ChatGPTImpl(),
+    APIType.coHere.code: ChatGPTImpl(),
   };
+
+  APIImpl _implFor(AllModelBean bean) {
+    final int code = bean.model ?? APIType.openAI.code;
+    final APIImpl? impl = _apiImpl[code];
+    if (impl == null) {
+      throw StateError('Tidak ada implementasi API untuk kode provider: $code');
+    }
+    return impl;
+  }
 
   @override
   Future<String> generateChatTitle(String temperature, AllModelBean bean, String modelType,
       List<ChatItem> originalChatItem, List<RequestParams> chatItems) async {
     var list = generateChatTitleListParams(originalChatItem);
 
-    return _apiImpl[bean.model ?? APIType.openAI.code]!
+    return _implFor(bean)
         .generateChatTitle(temperature, bean, modelType, originalChatItem, list);
   }
 
@@ -56,24 +70,24 @@ class API extends APIImpl {
       List<ChatItem> originalChatItem, List<RequestParams> chatItems) {
     var requestParams = generateChatHistory(originalChatItem, false);
 
-    return _apiImpl[bean.model ?? APIType.openAI.code]!
+    return _implFor(bean)
         .generateContent(temperature, bean, modelType, originalChatItem, requestParams);
   }
 
   @override
   Future<List<OpenAIImageData>> generateOpenAIImage(
       AllModelBean bean, String prompt, OpenAIImageStyle style, OpenAIImageSize size) {
-    return _apiImpl[bean.model ?? APIType.openAI.code]!.generateOpenAIImage(bean, prompt, style, size);
+    return _implFor(bean).generateOpenAIImage(bean, prompt, style, size);
   }
 
   @override
   Future<List<SupportedModels>> getSupportModules(AllModelBean bean) {
-    return _apiImpl[bean.model ?? APIType.openAI.code]!.getSupportModules(bean);
+    return _implFor(bean).getSupportModules(bean);
   }
 
   @override
   Future<void> initAPI(AllModelBean bean) {
-    return _apiImpl[bean.model ?? APIType.openAI.code]!.initAPI(bean);
+    return _implFor(bean).initAPI(bean);
   }
 
   @override
@@ -87,23 +101,23 @@ class API extends APIImpl {
   ) {
     var requestParams = generateChatHistory(originalChatItem, withoutHistoryMessage);
 
-    return _apiImpl[bean.model ?? APIType.openAI.code]!
+    return _implFor(bean)
         .streamGenerateContent(temperature, bean, modelType, originalChatItem, requestParams, withoutHistoryMessage);
   }
 
   @override
   Future<File?> text2TTS(AllModelBean bean, String content, String voice) {
-    return _apiImpl[bean.model ?? APIType.openAI.code]!.text2TTS(bean, content, voice);
+    return _implFor(bean).text2TTS(bean, content, voice);
   }
 
   @override
   Future<String?> tts2Text(AllModelBean bean, String ttsFile) {
-    return _apiImpl[bean.model ?? APIType.openAI.code]!.tts2Text(bean, ttsFile);
+    return _implFor(bean).tts2Text(bean, ttsFile);
   }
 
   @override
   Future<bool> validateApiKey(AllModelBean bean) {
-    return _apiImpl[bean.model ?? APIType.openAI.code]!.validateApiKey(bean);
+    return _implFor(bean).validateApiKey(bean);
   }
 }
 
